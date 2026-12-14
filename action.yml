@@ -1,0 +1,27 @@
+name: Git Pathcheck
+description: Catch Unicode and case collisions and Windows-incompatible names in Git.
+inputs:
+  directory:
+    description: Path inside the repository
+    default: '.'
+  ref:
+    description: Check a local Git revision instead of the index
+    default: ''
+  baseline:
+    description: Only report findings introduced after this local revision
+    default: ''
+runs:
+  using: composite
+  steps:
+    - name: Check cross-platform filenames
+      shell: bash
+      env:
+        PATHCHECK_DIR: ${{ inputs.directory }}
+        PATHCHECK_REF: ${{ inputs.ref }}
+        PATHCHECK_BASE: ${{ inputs.baseline }}
+        PATHCHECK_SOURCE: ${{ github.action_path }}
+      run: |
+        args=(--github)
+        if [[ -n "$PATHCHECK_REF" ]]; then args+=("--ref=$PATHCHECK_REF"); fi
+        if [[ -n "$PATHCHECK_BASE" ]]; then args+=("--baseline=$PATHCHECK_BASE"); fi
+        python -I "$PATHCHECK_SOURCE/git_pathcheck.py" "${args[@]}" -- "$PATHCHECK_DIR"

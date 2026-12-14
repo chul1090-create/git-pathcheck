@@ -8,7 +8,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        include:
+          - {os: ubuntu-latest, python: '3.10'}
+          - {os: ubuntu-latest, python: '3.14'}
+          - {os: windows-latest, python: '3.12'}
+          - {os: macos-latest, python: '3.13'}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 5
     steps:
@@ -17,6 +21,20 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.12'
+          python-version: ${{ matrix.python }}
       - run: python -m unittest -v
-      - run: python git_pathcheck.py
+      - name: Install and run the packaged CLI
+        run: |
+          python -m pip install --no-deps .
+          git-pathcheck --version
+          git-pathcheck --json
+      - name: Check the commit with the composite action
+        uses: ./
+        with:
+          ref: HEAD
+      - name: Test the hook in an isolated environment
+        if: matrix.python == '3.14'
+        run: |
+          python -m pip install pre-commit
+          pre-commit validate-manifest
+          pre-commit try-repo . git-pathcheck --all-files

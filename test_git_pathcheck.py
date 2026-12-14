@@ -1,13 +1,15 @@
 import json
-from pathlib import Path
+import os
 import shutil
 import subprocess
 import sys
 import tempfile
 import unicodedata
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
-from git_pathcheck import find_issues
+from git_pathcheck import ScanError, annotation, find_issues, tracked_paths
 
 
 class PathTests(unittest.TestCase):
@@ -18,10 +20,22 @@ class PathTests(unittest.TestCase):
             self.assertCountEqual(issues[0].paths, expected)
 
     def test_distinct_names_and_repeated_entries(self):
-        self.assertEqual(find_issues([
-            "src/한글.py", "src/한글.py", "tests/한글.py", "src/한글2.py",
-            "my docs/guide.md", ".config", "com10.txt", "auxiliary", "conifer",
-        ]), [])
+        self.assertEqual(
+            find_issues(
+                [
+                    "src/한글.py",
+                    "src/한글.py",
+                    "tests/한글.py",
+                    "src/한글2.py",
+                    "my docs/guide.md",
+                    ".config",
+                    "com10.txt",
+                    "auxiliary",
+                    "conifer",
+                ]
+            ),
+            [],
+        )
 
     def test_case_and_unicode_equivalence(self):
         for left, right in [
@@ -63,6 +77,29 @@ class PathTests(unittest.TestCase):
         paths = ["Docs/ko/a", "docs/ko/b", "DOCS/ko/c"]
         self.assert_conflict(paths, "collision", ["DOCS", "Docs", "docs"])
 
+    def test_windows_alias_in_parent_directory(self):
+        issues = find_issues(["Docs. /readme", "docs/README"])
+        self.assertEqual(
+            [(i.code, i.paths) for i in issues],
+            [
+                ("collision", ("Docs. ", "docs")),
+                ("collision", ("Docs. /readme", "docs/README")),
+                ("trailing", ("Docs. ",)),
+            ],
+        )
+
+    def test_annotation_escapes_command_data(self):
+        self.assertEqual(
+            annotation("invalid", "50%\r\nnotes"),
+            "::error title=git-pathcheck [invalid]::50%25%0D%0Anotes",
+        )
+
+    def test_non_utf8_path_reports_offending_name(self):
+        with patch("git_pathcheck.git", side_effect=[b"abc123\n", b"good\0bad\xff\0"]):
+            with self.assertRaises(ScanError) as error:
+                tracked_paths(".", "HEAD")
+        self.assertIn(r"bad\xff", str(error.exception))
+
 
 @unittest.skipUnless(shutil.which("git"), "Git is required for CLI tests")
 class CliTests(unittest.TestCase):
@@ -78,10 +115,10 @@ class CliTests(unittest.TestCase):
             ["git", *args], cwd=self.repo, input=data, capture_output=True, check=True
         ).stdout.strip()
 
-    def run_cli(self, *args):
+    def run_cli(self, *args, env=None):
         script = Path(__file__).resolve().with_name("git_pathcheck.py")
         return subprocess.run(
-            [sys.executable, str(script), *args], cwd=self.repo, capture_output=True
+            [sys.executable, str(script), *args], cwd=self.repo, capture_output=True, env=env
         )
 
     def test_index_only_and_json(self):
@@ -118,6 +155,32 @@ class CliTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertCountEqual(json.loads(result.stdout)["issues"][0]["paths"], names)
         self.assertIn(b"non-NFC", self.run_cli("sub").stdout)
+
+    def test_literal_pathspec_mode_still_checks_entire_index(self):
+        (self.repo / "from-root.md").touch()
+        self.git("add", "from-root.md")
+        (self.repo / "nested").mkdir()
+        env = dict(os.environ, GIT_LITERAL_PATHSPECS="1")
+        result = self.run_cli("--json", "nested", env=env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["checked"], 1)
+
+    def test_unmerged_index_counts_each_path_once(self):
+        blob = self.git("hash-object", "-w", "--stdin")
+        records = [b"100644 " + blob + b" %d\tconflict.txt\n" % i for i in (1, 2, 3)]
+        self.git("update-index", "--index-info", data=b"".join(records))
+        result = self.run_cli("--json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), {"checked": 1, "issues": []})
+
+    def test_github_output_and_exclusive_formats(self):
+        blob = self.git("hash-object", "-w", "--stdin")
+        entry = b"100644 " + blob + b"\t"
+        self.git("update-index", "--index-info", data=entry + b"X%\n" + entry + b"x%\n")
+        result = self.run_cli("--github")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn(b"::error title=git-pathcheck [collision]::'X%25' | 'x%25'", result.stdout)
+        self.assertEqual(self.run_cli("--json", "--github").returncode, 2)
 
 
 if __name__ == "__main__":

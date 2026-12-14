@@ -1,0 +1,40 @@
+name: Filename report / 파일명 오류
+description: Report a missed conflict or unexpected warning. 한국어로 작성하셔도 됩니다.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use invented paths that reproduce the problem. Remove personal information and private project names.
+        개인 정보와 실제 프로젝트 이름은 지우고 재현 가능한 예시 경로만 공유해 주세요.
+  - type: dropdown
+    id: behavior
+    attributes:
+      label: What happened? / 발생한 문제
+      options:
+        - Missed conflict / 충돌 누락
+        - Unexpected warning / 잘못된 경고
+        - Command failed / 실행 실패
+    validations:
+      required: true
+  - type: textarea
+    id: paths
+    attributes:
+      label: Minimal example paths / 예시 경로
+      description: Include Unicode escapes if two names look identical.
+      placeholder: |
+        Docs/guide.md
+        docs/api.md
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Command, expected result and actual output / 실행 명령과 예상 및 실제 결과
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: OS, Git, Python and git-pathcheck versions / 운영체제와 도구 버전
+      description: Include filesystem and case sensitivity if known.

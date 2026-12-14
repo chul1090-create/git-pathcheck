@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "git-pathcheck"
+dynamic = ["version"]
+description = "Detect filename collisions across filesystems in Git indexes and trees"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+keywords = ["git", "unicode", "filenames", "portability", "pre-commit"]
+
+[project.urls]
+Repository = "https://github.com/chul1090-create/git-pathcheck"
+Issues = "https://github.com/chul1090-create/git-pathcheck/issues"
+
+[project.scripts]
+git-pathcheck = "git_pathcheck:main"
+
+[tool.setuptools]
+py-modules = ["git_pathcheck"]
+
+[tool.setuptools.dynamic]
+version = {attr = "git_pathcheck.__version__"}
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "B"]

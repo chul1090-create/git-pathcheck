@@ -1,0 +1,7 @@
+- id: git-pathcheck
+  name: Check cross-platform Git paths
+  description: Compare all staged names, including unchanged neighbors.
+  entry: git-pathcheck
+  language: python
+  pass_filenames: false
+  always_run: true
